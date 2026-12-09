@@ -1,5 +1,13 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { Region, Service, ServiceComponent } from '../../../types';
+import { registerPaidOrder } from '../../../lib/orders/client';
+
+export interface PayPalSuccessContext {
+  serviceId: string;
+  region: Region;
+  description: string;
+  discountCode: string | null;
+}
 
 function getInitialBarValues(service: Service): { min: number; max: number } | null {
   const bp = service.barPrice;
@@ -160,10 +168,20 @@ export function usePaymentState(service: Service | null) {
 
   // --- Payment handlers ---
 
-  const handlePayPalSuccess = useCallback((details: any) => {
-    console.log('Payment successful!', details);
-    alert(`✓ Payment successful!\n\nOrder ID: ${details.id}\nAmount: $${details.purchase_units[0].amount.value} ${details.purchase_units[0].amount.currency_code}\n\nThank you for your purchase!`);
+  const handlePayPalSuccess = useCallback(async (details: any, context: PayPalSuccessContext) => {
     setShowPayPalButton(false);
+    const amount = details?.purchase_units?.[0]?.payments?.captures?.[0]?.amount ?? details?.purchase_units?.[0]?.amount;
+    const summary = `Order ID: ${details?.id}\nAmount: ${amount?.value} ${amount?.currency_code}`;
+
+    // El pago ya está cobrado: registrar la orden en el backend (el servidor verifica con PayPal)
+    const registered = await registerPaidOrder({ ...context, paypalOrderId: String(details?.id ?? '') });
+    if (registered.ok) {
+      const ref = registered.value.reference ? `\nOrder reference: ${registered.value.reference}` : '';
+      alert(`✓ Payment successful!\n\n${summary}${ref}\n\nThank you for your purchase!`);
+    } else {
+      // No se le dice que el pago falló: el cobro sí se hizo
+      alert(`✓ Payment received!\n\n${summary}\n\nWe could not register your order automatically. Please contact support and share the Order ID above.`);
+    }
   }, []);
 
   const handlePayPalError = useCallback((error: any) => {

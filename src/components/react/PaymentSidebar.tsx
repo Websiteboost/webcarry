@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { Service, Region, AccordionContent } from '../../types';
 import type { UiTexts } from '../../lib/services/ui-texts';
@@ -42,6 +43,21 @@ export default function PaymentSidebar({ service, isOpen, onClose, accordionCont
     currency,
     euroRate: rate,
   });
+
+  const serviceId = service?.id;
+  const { handlePayPalSuccess } = ps;
+  const paymentDescription = getPaymentDescription();
+  const appliedCode = discount.applied?.code ?? null;
+  const selectedRegion = ps.selectedRegion;
+  const onPayPalSuccess = useCallback((details: any) => {
+    if (!serviceId) return;
+    return handlePayPalSuccess(details, {
+      serviceId,
+      region: selectedRegion,
+      description: paymentDescription,
+      discountCode: appliedCode,
+    });
+  }, [serviceId, handlePayPalSuccess, selectedRegion, paymentDescription, appliedCode]);
 
   if (!service) return null;
 
@@ -173,7 +189,7 @@ export default function PaymentSidebar({ service, isOpen, onClose, accordionCont
               onPaymentMethodChange={(m) => ps.setSelectedPaymentMethod(m)}
               showPayPalButton={ps.showPayPalButton}
               onPaymentClick={ps.handlePayment}
-              onPayPalSuccess={ps.handlePayPalSuccess}
+              onPayPalSuccess={onPayPalSuccess}
               onPayPalError={ps.handlePayPalError}
               onPayPalCancel={ps.handlePayPalCancel}
               paymentDisclaimer={paymentDisclaimer}
