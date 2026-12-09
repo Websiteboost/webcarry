@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { sql } from '../../lib/db';
 import { verifyPayPalPayment } from '../../lib/orders/paypal';
 import { createSuportumOrder, type SuportumOrderInput } from '../../lib/orders/suportum';
+import { isValidEmail } from '../../lib/orders/validation';
 
 export const prerender = false;
 
@@ -9,6 +10,7 @@ const PAYPAL_ORDER_ID_RE = /^[A-Za-z0-9_-]{5,64}$/;
 const SERVICE_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 const DISCOUNT_CODE_RE = /^[A-Z0-9_-]{1,50}$/;
 const MAX_BODY_CHARS = 4000;
+const MAX_ESTIMATED_HOURS = 8760; // 1 año, dentro del máximo de 2 años del backend
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -43,6 +45,8 @@ export const POST: APIRoute = async ({ request }) => {
   const region = payload.region === 'EU' || payload.region === 'US' ? payload.region : null;
   const description = text(payload.description, 2000);
   const discountCode = text(payload.discountCode, 50).toUpperCase();
+  const typedEmail = text(payload.customerEmail, 254).toLowerCase();
+  const estimatedHours = Number(payload.estimatedHours);
 
   if (!PAYPAL_ORDER_ID_RE.test(paypalOrderId) || !SERVICE_ID_RE.test(serviceId) || !region) {
     return json(400, { ok: false, error: 'INVALID_REQUEST' });
@@ -72,20 +76,30 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const { value: paid } = payment;
+  // El correo que escribió el comprador (el de su cuenta de chat) es el que sirve para reclamar la orden.
+  // Si no llegó o es inválido, se usa el verificado por PayPal para no perder la orden de un pago ya cobrado.
+  const customerEmail = isValidEmail(typedEmail) ? typedEmail : paid.payerEmail.toLowerCase();
+
   const extra: Array<{ label: string; value: string }> = [
     { label: 'Region', value: region },
     { label: 'PayPal order', value: paid.orderId },
   ];
+  if (customerEmail !== paid.payerEmail.toLowerCase()) {
+    extra.push({ label: 'PayPal email', value: paid.payerEmail.slice(0, 500) });
+  }
   if (DISCOUNT_CODE_RE.test(discountCode)) extra.push({ label: 'Discount code', value: discountCode });
 
   const order: SuportumOrderInput = {
     type: category.slice(0, 100),
     title: title.slice(0, 200),
     external_order_id: paid.orderId,
-    customer: { email: paid.payerEmail, ...(paid.payerName ? { name: paid.payerName.slice(0, 120) } : {}) },
+    customer: { email: customerEmail, ...(paid.payerName ? { name: paid.payerName.slice(0, 120) } : {}) },
     payment: { id: paid.captureId, status: 'paid', amount: paid.amount, currency: paid.currency, provider: 'paypal' },
     items: [{ sku: serviceId.slice(0, 80), name: title.slice(0, 200), quantity: 1, unit_amount: paid.amount }],
     ...(description ? { notes: description } : {}),
+    ...(Number.isFinite(estimatedHours) && estimatedHours > 0 && estimatedHours <= MAX_ESTIMATED_HOURS
+      ? { estimated_at: new Date(Date.now() + estimatedHours * 3_600_000).toISOString() }
+      : {}),
     extra_details: extra,
   };
 

@@ -1,12 +1,24 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { Region, Service, ServiceComponent } from '../../../types';
+import toast from 'react-hot-toast';
 import { registerPaidOrder } from '../../../lib/orders/client';
+import { isValidEmail } from '../../../lib/orders/validation';
 
 export interface PayPalSuccessContext {
   serviceId: string;
   region: Region;
   description: string;
   discountCode: string | null;
+  customerEmail: string;
+  estimatedHours: number;
+}
+
+export interface PayPalSuccessTexts {
+  success: string;
+  orderFailed: string;
+  orderId: string;
+  orderReference: string;
+  amount: string;
 }
 
 function getInitialBarValues(service: Service): { min: number; max: number } | null {
@@ -36,6 +48,8 @@ export function usePaymentState(service: Service | null) {
   const [boxValues, setBoxValues] = useState<number[]>([]);
   const [selectorValues, setSelectorValues] = useState<Record<string, number>>({});
   const [showPayPalButton, setShowPayPalButton] = useState(false);
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [boxtitleSelected, setBoxtitleSelected] = useState<Record<string, boolean>>({});
   const [selectorSelected, setSelectorSelected] = useState<Record<string, boolean>>({});
   const [showValidation, setShowValidation] = useState(false);
@@ -168,19 +182,20 @@ export function usePaymentState(service: Service | null) {
 
   // --- Payment handlers ---
 
-  const handlePayPalSuccess = useCallback(async (details: any, context: PayPalSuccessContext) => {
+  const handlePayPalSuccess = useCallback(async (details: any, context: PayPalSuccessContext, texts: PayPalSuccessTexts) => {
     setShowPayPalButton(false);
+    const paypalOrderId = String(details?.id ?? '');
     const amount = details?.purchase_units?.[0]?.payments?.captures?.[0]?.amount ?? details?.purchase_units?.[0]?.amount;
-    const summary = `Order ID: ${details?.id}\nAmount: ${amount?.value} ${amount?.currency_code}`;
+    const summary = `${texts.orderId}: ${paypalOrderId}\n${texts.amount}: $${amount?.value} ${amount?.currency_code}`;
 
     // El pago ya está cobrado: registrar la orden en el backend (el servidor verifica con PayPal)
-    const registered = await registerPaidOrder({ ...context, paypalOrderId: String(details?.id ?? '') });
+    const registered = await registerPaidOrder({ ...context, paypalOrderId });
     if (registered.ok) {
-      const ref = registered.value.reference ? `\nOrder reference: ${registered.value.reference}` : '';
-      alert(`✓ Payment successful!\n\n${summary}${ref}\n\nThank you for your purchase!`);
+      const ref = registered.value.reference ? `\n${texts.orderReference}: ${registered.value.reference}` : '';
+      toast.success(`${texts.success}\n${summary}${ref}`, { duration: 8000 });
     } else {
       // No se le dice que el pago falló: el cobro sí se hizo
-      alert(`✓ Payment received!\n\n${summary}\n\nWe could not register your order automatically. Please contact support and share the Order ID above.`);
+      toast.error(`${texts.orderFailed}\n${summary}`, { duration: 20000 });
     }
   }, []);
 
@@ -199,6 +214,10 @@ export function usePaymentState(service: Service | null) {
       alert('Please accept the policies and select a payment method');
       return;
     }
+    if (!isValidEmail(customerEmail)) {
+      setEmailTouched(true);
+      return;
+    }
     if (!areAllRequiredSatisfied()) {
       setShowValidation(true);
       return;
@@ -208,7 +227,7 @@ export function usePaymentState(service: Service | null) {
     } else if (selectedPaymentMethod === 'paypal') {
       setShowPayPalButton(true);
     }
-  }, [acceptedTerms, selectedPaymentMethod, areAllRequiredSatisfied]);
+  }, [acceptedTerms, selectedPaymentMethod, areAllRequiredSatisfied, customerEmail]);
 
   return {
     selectedRegion, setSelectedRegion,
@@ -218,6 +237,7 @@ export function usePaymentState(service: Service | null) {
     acceptedTerms, setAcceptedTerms,
     selectedPaymentMethod, setSelectedPaymentMethod,
     showPayPalButton,
+    customerEmail, setCustomerEmail, emailTouched, setEmailTouched,
     boxtitleSelected, selectorSelected,
     showValidation,
     tabGroupSelected, selectGroupSelected,

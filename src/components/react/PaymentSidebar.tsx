@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { Toaster } from 'react-hot-toast';
 import type { Service, Region, AccordionContent } from '../../types';
 import type { UiTexts } from '../../lib/services/ui-texts';
 import Accordion from './Accordion';
@@ -11,6 +12,7 @@ import ServicePreview from './payment/ServicePreview';
 import ServiceComponentRenderer from './payment/ServiceComponentRenderer';
 import PaymentCheckout from './payment/PaymentCheckout';
 import { useCurrency } from '../../hooks/useCurrency';
+import { getOrderTexts } from '../../lib/orders/texts';
 
 interface Props {
   service: Service | null;
@@ -49,15 +51,30 @@ export default function PaymentSidebar({ service, isOpen, onClose, accordionCont
   const paymentDescription = getPaymentDescription();
   const appliedCode = discount.applied?.code ?? null;
   const selectedRegion = ps.selectedRegion;
+  const customerEmail = ps.customerEmail;
+  const estimatedHours = getEstimatedTime();
+  const orderTexts = uiTexts ?? getOrderTexts('en');
   const onPayPalSuccess = useCallback((details: any) => {
     if (!serviceId) return;
-    return handlePayPalSuccess(details, {
-      serviceId,
-      region: selectedRegion,
-      description: paymentDescription,
-      discountCode: appliedCode,
-    });
-  }, [serviceId, handlePayPalSuccess, selectedRegion, paymentDescription, appliedCode]);
+    return handlePayPalSuccess(
+      details,
+      {
+        serviceId,
+        region: selectedRegion,
+        description: paymentDescription,
+        discountCode: appliedCode,
+        customerEmail,
+        estimatedHours,
+      },
+      {
+        success: orderTexts.paymentSuccess,
+        orderFailed: orderTexts.orderRegisterFailed,
+        orderId: orderTexts.orderIdLabel,
+        orderReference: orderTexts.orderReferenceLabel,
+        amount: orderTexts.amountLabel,
+      },
+    );
+  }, [serviceId, handlePayPalSuccess, selectedRegion, paymentDescription, appliedCode, customerEmail, estimatedHours, orderTexts]);
 
   if (!service) return null;
 
@@ -76,6 +93,14 @@ export default function PaymentSidebar({ service, isOpen, onClose, accordionCont
 
   return createPortal(
     <>
+      <Toaster
+        position="top-center"
+        containerClassName="z-9999"
+        toastOptions={{
+          className: 'bg-purple-dark! text-cyber-white! border! border-purple-neon/50! whitespace-pre-line! max-w-md!',
+        }}
+      />
+
       {/* Overlay */}
       <div
         className={`fixed top-0 left-0 w-screen h-screen bg-black/60 backdrop-blur-sm z-200 transition-opacity duration-300 ${
@@ -188,6 +213,10 @@ export default function PaymentSidebar({ service, isOpen, onClose, accordionCont
               selectedPaymentMethod={ps.selectedPaymentMethod}
               onPaymentMethodChange={(m) => ps.setSelectedPaymentMethod(m)}
               showPayPalButton={ps.showPayPalButton}
+              customerEmail={ps.customerEmail}
+              onCustomerEmailChange={ps.setCustomerEmail}
+              emailTouched={ps.emailTouched}
+              onEmailBlur={() => ps.setEmailTouched(true)}
               onPaymentClick={ps.handlePayment}
               onPayPalSuccess={onPayPalSuccess}
               onPayPalError={ps.handlePayPalError}

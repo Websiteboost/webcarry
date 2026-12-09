@@ -10,6 +10,8 @@ export interface PaidOrderContext {
   region: 'EU' | 'US';
   description: string;
   discountCode: string | null;
+  customerEmail: string;
+  estimatedHours: number;
 }
 
 export interface RegisteredOrder {

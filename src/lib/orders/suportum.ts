@@ -14,6 +14,8 @@ export interface SuportumOrderInput {
   payment: { id: string; status: 'paid'; amount: number; currency: string; provider?: string };
   items?: Array<{ sku?: string; name: string; quantity: number; unit_amount: number }>;
   notes?: string;
+  /** ISO 8601 (UTC). El backend acepta entre hace 1 día y 2 años a futuro */
+  estimated_at?: string;
   extra_details?: Array<{ label: string; value: string }>;
 }
 

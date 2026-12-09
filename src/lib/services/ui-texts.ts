@@ -4,8 +4,10 @@
  */
 import { sql } from '../db';
 import { t, type Locale } from '../i18n';
+import { getOrderTexts, type OrderTexts } from '../orders/texts';
 
-export interface UiTexts {
+// UiTexts incluye los textos del pago y la orden, que se gestionan en el front (lib/orders/texts.ts)
+export interface UiTexts extends OrderTexts {
   // GamePageView
   servicesLabel: string;
   categoriesLabel: string;
@@ -99,6 +101,7 @@ const DEFAULTS: UiTexts = {
   choosePlaceholder: 'Choose...',
   barFrom: 'From',
   barTo: 'To',
+  ...getOrderTexts('en'),
 };
 
 export async function getUiTexts(locale: Locale = 'en'): Promise<UiTexts> {
@@ -187,5 +190,6 @@ export async function getUiTexts(locale: Locale = 'en'): Promise<UiTexts> {
     choosePlaceholder:   t(r.ui_choose_placeholder   ?? DEFAULTS.choosePlaceholder,   r.ui_choose_placeholder_es,   locale),
     barFrom:             t(r.ui_bar_from             ?? DEFAULTS.barFrom,             r.ui_bar_from_es,             locale),
     barTo:               t(r.ui_bar_to               ?? DEFAULTS.barTo,               r.ui_bar_to_es,               locale),
+    ...getOrderTexts(locale),
   };
 }

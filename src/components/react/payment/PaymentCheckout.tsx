@@ -3,6 +3,8 @@ import DiscountInput from './DiscountInput';
 import type { DiscountCode } from '../../../types';
 import type { DiscountStatus } from './useDiscount';
 import type { UiTexts } from '../../../lib/services/ui-texts';
+import { isValidEmail } from '../../../lib/orders/validation';
+import { getOrderTexts } from '../../../lib/orders/texts';
 
 function formatTime(hours: number): string {
   if (hours < 24) return `~${hours}h`;
@@ -33,6 +35,10 @@ interface Props {
   selectedPaymentMethod: 'paypal' | 'card' | null;
   onPaymentMethodChange: (method: 'paypal' | 'card') => void;
   showPayPalButton: boolean;
+  customerEmail: string;
+  onCustomerEmailChange: (value: string) => void;
+  emailTouched: boolean;
+  onEmailBlur: () => void;
   onPaymentClick: () => void;
   onPayPalSuccess: (details: any) => void;
   onPayPalError: (error: any) => void;
@@ -61,6 +67,10 @@ export default function PaymentCheckout({
   selectedPaymentMethod,
   onPaymentMethodChange,
   showPayPalButton,
+  customerEmail,
+  onCustomerEmailChange,
+  emailTouched,
+  onEmailBlur,
   onPaymentClick,
   onPayPalSuccess,
   onPayPalError,
@@ -68,8 +78,41 @@ export default function PaymentCheckout({
   paymentDisclaimer,
   uiTexts,
 }: Props) {
+  const orderTexts = uiTexts ?? getOrderTexts('en');
+  const emailValid = isValidEmail(customerEmail);
+  const showEmailError = emailTouched && !emailValid;
+
   return (
     <>
+      {/* Customer email (required: the order is linked to it) */}
+      <div className="mb-6">
+        <label htmlFor="checkout-email" className="block text-base font-medium text-cyber-white mb-3">
+          {orderTexts.emailLabel} <span className="text-pink-neon" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="checkout-email"
+          type="email"
+          value={customerEmail}
+          onChange={(e) => onCustomerEmailChange(e.target.value)}
+          onBlur={onEmailBlur}
+          placeholder={orderTexts.emailPlaceholder}
+          maxLength={254}
+          autoComplete="email"
+          required
+          aria-invalid={showEmailError}
+          className={`w-full bg-purple-dark/30 border-2 rounded-md py-3 px-4 text-base text-cyber-white placeholder-cyber-white/30 focus:outline-none transition-colors ${
+            showEmailError
+              ? 'border-red-500/60 focus:border-red-500'
+              : 'border-purple-neon/30 focus:border-purple-neon'
+          }`}
+        />
+        {showEmailError && (
+          <p role="alert" className="text-red-400 text-xs mt-1.5">
+            {orderTexts.emailInvalid}
+          </p>
+        )}
+      </div>
+
       {/* Terms Checkbox */}
       <div className="mb-6">
         <label className="flex items-start cursor-pointer">
@@ -197,7 +240,7 @@ export default function PaymentCheckout({
               onSuccess={onPayPalSuccess}
               onError={onPayPalError}
               onCancel={onPayPalCancel}
-              disabled={!acceptedTerms}
+              disabled={!acceptedTerms || !emailValid}
             />
             <button
               onClick={onPayPalCancel}
