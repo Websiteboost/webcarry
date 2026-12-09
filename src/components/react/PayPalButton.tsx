@@ -88,7 +88,7 @@ export default function PayPalButton({
           },
           
           // Crear la orden
-          createOrder: (data: any, actions: any) => {
+          createOrder: (_data: unknown, actions: any) => {
             return actions.order.create({
               purchase_units: [
                 {
@@ -106,7 +106,7 @@ export default function PayPalButton({
           },
 
           // Aprobar el pago
-          onApprove: async (data: any, actions: any) => {
+          onApprove: async (_data: unknown, actions: any) => {
             try {
               const details = await actions.order.capture();
               

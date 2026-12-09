@@ -30,7 +30,6 @@ interface Props {
 
 
 export default function GamePageView({
-  gameId,
   gameTitle,
   categories,
   initialServices,
